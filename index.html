@@ -101,6 +101,13 @@ main{flex:1;position:relative;overflow:hidden}
 .ph{position:relative;background:var(--soft)}
 .ph img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;pointer-events:none}
 .ref{position:absolute;left:14px;top:14px;background:rgb(255 255 255 / .92);color:#111318;font:800 13px var(--font);border-radius:999px;padding:5px 11px}
+.cbar{position:absolute;top:7px;left:14px;right:14px;display:flex;gap:4px;z-index:3;pointer-events:none}
+.cbar i{flex:1;height:3px;border-radius:2px;background:rgb(255 255 255 / .45)}
+.cbar i.on{background:#fff}
+.cnav{position:absolute;top:36%;transform:translateY(-50%);width:40px;height:40px;border-radius:50%;border:0;background:rgb(255 255 255 / .88);color:#111;font:700 24px/1 var(--font);display:grid;place-items:center;cursor:pointer;z-index:3;box-shadow:0 2px 10px rgb(0 0 0 / .25);padding:0 0 3px}
+.cnav.p{left:10px}.cnav.n{right:10px}
+.cnav:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+.card.under .cnav,.card.under .cbar{display:none}
 .match{position:absolute;right:14px;top:14px;max-width:calc(100% - 100px);background:var(--accent);color:#fff;font:700 12px var(--font);border-radius:999px;padding:6px 11px;text-align:right}
 .match.out{background:#111318}
 .match.guest{left:10px;right:10px;top:auto;bottom:10px;max-width:none;text-align:center;border-radius:10px;background:rgb(17 19 24 / .82);font-size:11.5px}
@@ -558,7 +565,7 @@ function cardHTML(h,full){
   const eq=h.eq.concat(h.extra).slice(0,full?6:3);
   const m=full&&OUTW[h.ref]?`<span class="match out">Outsider · ${esc(OUTW[h.ref])}</span>`:full&&PRS[h.ref]!=null?`<span class="match">${Math.round(PRS[h.ref]*100)} % compatible</span>`:!full&&GTAG[h.ref]?`<span class="match guest">${esc(GTAG[h.ref])}</span>`:'';
   const facts=`<p class="facts"><span>${[h.ch?h.ch+' ch.':'',h.lits?h.lits+' lits':'',esc(h.voy)+' voy.'].filter(Boolean).join(' · ')}</span><span>🌊 ${km(h.mer)} km</span><span>🚆 ${km(h.gare_km)} km</span></p>`;
-  if(full)return `<div class="ph"><img src="${h.img}" alt="${esc(h.nom)}" draggable="false"><span class="ref">N° ${h.ref}${topB(h)}</span>${m}<span class="stamp y">OUI</span><span class="stamp n">BOF</span><span class="stamp l">COUP DE CŒUR</span>
+  if(full)return `<div class="ph" data-r="${h.ref}" data-i="0"><img src="${h.img}" alt="${esc(h.nom)}" draggable="false">${h.imgs.length>1?`<div class="cbar" aria-hidden="true">${h.imgs.map((_,k)=>`<i class="${k?'':'on'}"></i>`).join('')}</div><button class="cnav p" type="button" data-c="-1" aria-label="Photo précédente">‹</button><button class="cnav n" type="button" data-c="1" aria-label="Photo suivante">›</button>`:''}<span class="ref">N° ${h.ref}${topB(h)}</span>${m}<span class="stamp y">OUI</span><span class="stamp n">BOF</span><span class="stamp l">COUP DE CŒUR</span>
   <div class="ov"><span class="price">${pp(h)} € <small>/ pers.</small> ${accTag(h)}</span><h2>${esc(h.nom)}</h2><p class="where">${esc(h.lieu)} · ${esc(Y[h.st].n)}</p>${facts}<div class="chips">${eq.map(chip).join('')}</div></div></div>
   <div class="foot"><div class="slots" title="Week-ends libres"><b>${nFree(h)}/8</b><span class="lbl">week-ends libres</span>${h.p.map((v,i)=>`<i class="${v?'y':''}" title="${SLOT[i]}"></i>`).join('')}</div><a class="lk" href="${esc(h.url)}" target="_blank" rel="noopener">Annonce ↗</a></div>`;
   return `<div class="ph"><img src="${h.img}" alt="${esc(h.nom)}" draggable="false"><span class="ref">N° ${h.ref}${topB(h)}</span><span class="pp">${pp(h)} € <small>/ pers.</small></span>${m}</div>
@@ -577,10 +584,11 @@ function renderDeck(){
     $('go-duel').onclick=()=>show('duel');const m=$('sw-more');if(m)m.onclick=()=>{S.more++;save();renderDeck();renderTabs()};return}
   deck.innerHTML=t.slice(0,2).reverse().map((r,i,a)=>`<article class="card${i<a.length-1?' under':''}">${cardHTML(BY[r],true)}</article>`).join('');
   bindDrag(deck.lastElementChild);
+  const t0=BY[t[0]];if(t0&&t0.imgs)t0.imgs.slice(1).forEach(u=>{const im=new Image();im.src=u});
 }
 function bindDrag(el){
   let x0=0,y0=0,dx=0,dy=0,drag=false;const st=el.querySelectorAll('.stamp');
-  el.addEventListener('pointerdown',e=>{if(e.target.closest('a'))return;drag=true;x0=e.clientX;y0=e.clientY;el.setPointerCapture(e.pointerId);el.classList.remove('anim')});
+  el.addEventListener('pointerdown',e=>{if(e.target.closest('a,.cnav'))return;drag=true;x0=e.clientX;y0=e.clientY;el.setPointerCapture(e.pointerId);el.classList.remove('anim')});
   el.addEventListener('pointermove',e=>{if(!drag)return;dx=e.clientX-x0;dy=e.clientY-y0;el.style.transform=`translate(${dx}px,${dy}px) rotate(${dx/18}deg)`;
     st[0].style.opacity=cl(dx/90);st[1].style.opacity=cl(-dx/90);st[2].style.opacity=cl((-dy-Math.abs(dx))/90)});
   const end=()=>{if(!drag)return;drag=false;
@@ -588,6 +596,7 @@ function bindDrag(el){
     else{el.classList.add('anim');el.style.transform='';st.forEach(s=>s.style.opacity=0)}dx=dy=0};
   el.addEventListener('pointerup',end);el.addEventListener('pointercancel',end);
 }
+document.addEventListener('click',e=>{const b=e.target.closest('[data-c]');if(!b)return;e.stopPropagation();const ph=b.closest('.ph');const h=BY[+ph.dataset.r];if(!h)return;const n=h.imgs.length;const i=((+ph.dataset.i+ +b.dataset.c)%n+n)%n;ph.dataset.i=i;ph.querySelector('img').src=h.imgs[i];ph.querySelectorAll('.cbar i').forEach((x,k)=>x.classList.toggle('on',k===i))});
 function vote(v){
   const t=nextCards(1);if(!t.length||!ready||!preDone())return;const r=t[0];
   const el=$('deck').lastElementChild;
