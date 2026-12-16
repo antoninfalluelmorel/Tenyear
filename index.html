@@ -182,6 +182,15 @@ main{flex:1;position:relative;overflow:hidden}
 .rk li{cursor:pointer}
 .rk li:hover{background:var(--soft)}
 .chev{font-size:22px;color:var(--muted);padding:0 4px}
+.grip{border:0;background:none;width:44px;height:48px;margin:0 -8px 0 -6px;display:grid;place-items:center;color:var(--muted);touch-action:none;cursor:grab;border-radius:12px}
+.grip svg{width:22px;height:22px;pointer-events:none}
+.rk li.drag{position:relative;z-index:3;background:var(--surface);box-shadow:0 10px 28px rgb(0 0 0 / .28);border-radius:16px;border-color:transparent}
+.rk li.slide{transition:transform .16s}
+.rk.dragging{overflow:visible;user-select:none;-webkit-user-select:none}
+.rk li.flash{animation:fl 1.4s ease}
+@keyframes fl{0%,40%{background:var(--yes-bg)}}
+@media (prefers-reduced-motion:reduce){.rk li.slide{transition:none}}
+.mini.add{white-space:nowrap;min-height:40px;color:var(--accent-ink)}
 .mini.x{width:34px;padding:0;font-size:14px;color:var(--no)}
 .sheet{position:fixed;inset:0;z-index:50}
 .shbg{position:absolute;inset:0;background:rgb(0 0 0 / .45)}
@@ -317,7 +326,7 @@ main{flex:1;position:relative;overflow:hidden}
       <ol class="how">
         <li><b>Pré-tri.</b> D'où tu pars, puis 21 duels rapides de régions, d'ambiances et de critères.</li>
         <li><b>Swipe.</b> Les maisons arrivent dans l'ordre de compatibilité, et chaque swipe affine ton profil. Un bof ne supprime rien, il donne un malus.</li>
-        <li><b>Duels.</b> Ton top 10, plus 2 maisons repérées dans le top des copains, en 33 duels au maximum.</li>
+        <li><b>Duels.</b> Toutes les maisons que tu as aimées se battent pour ton top 10, avec 2 maisons repérées dans le top des copains. Ensuite, tu peux reclasser à la main dans « Mon top ».</li>
         <li><b>Groupe.</b> Toutes les notes sont combinées pour donner le classement commun, mis à jour en direct.</li>
       </ol>
     </div>
@@ -463,7 +472,7 @@ function score(h,L){let s=0;for(const k in C)s+=L.q[k]*C[k].u(h);return .3*L.rz[
 function rankOf(st){const L=learned(st);return H.map(h=>[h.ref,score(h,L)]).sort((a,b)=>b[1]-a[1])}
 
 /* ---------- état ---------- */
-let S={dep:'',tr:'',pskip:false,r:{},y:{},q:{},s:{},g:[],rk:[],ins:null,n:0,more:0,skip:false,hist:[]};
+let S={dep:'',tr:'',pskip:false,r:{},y:{},q:{},s:{},g:[],rk:[],el:[],ins:null,n:0,more:0,skip:false,hist:[]};
 let uid=null,db=null,user=null,ready=false,readonly=false,local=false;
 const CFG=window.TENYEAR||{};
 let AUTH=null;try{AUTH=JSON.parse(localStorage.getItem('tenyear-auth')||'null')}catch(e){}
@@ -480,7 +489,7 @@ let tmr=null,saving=false,dirty=false;
 function save(){dirty=true;clearTimeout(tmr);tmr=setTimeout(flush,700)}
 async function flush(){
   if(saving||!dirty||readonly)return;dirty=false;
-  const body={dep:S.dep,tr:S.tr,pskip:S.pskip,r:S.r,y:S.y,q:S.q,s:S.s,g:S.g||[],rk:S.rk,ins:S.ins,n:S.n,more:S.more,skip:S.skip,v:3,dv:2,t:Date.now()};
+  const body={dep:S.dep,tr:S.tr,pskip:S.pskip,r:S.r,y:S.y,q:S.q,s:S.s,g:S.g||[],rk:S.rk,el:S.el,ins:S.ins,n:S.n,more:S.more,skip:S.skip,v:3,dv:2,t:Date.now()};
   if(local){try{localStorage.setItem('matche-v2',JSON.stringify(body))}catch(e){}return}
   saving=true;
   try{await rpc('save_vote',{p_code:AUTH.code,p_id:uid,p_nom:AUTH.name,p_data:body})}
@@ -580,8 +589,8 @@ function renderDeck(){
   ['b-no','b-yes','b-love'].forEach(b=>$(b).disabled=!t.length||!preDone());
   if(!preDone()){deck.innerHTML=`<div class="done"><h2>D'abord le pré-tri</h2><p class="hint">${NQ} questions rapides pour commencer par les maisons qui te correspondent.</p><button class="cta" id="go-pre">Faire le pré-tri</button></div>`;$('go-pre').onclick=()=>show('pre');return}
   if(!t.length){const liked=Object.values(S.s).filter(v=>v>0).length,left=H.length-seen;
-    deck.innerHTML=`<div class="done"><h2>Série terminée&nbsp;!</h2><p class="hint">${liked} maison${liked>1?'s':''} t'ont tapé dans l'œil. Place aux duels pour ton top ${TOP}.</p><button class="cta" id="go-duel">Lancer les duels</button>${left>0?`<button class="ghost" id="sw-more">Swiper ${Math.min(MORE,left)} maisons de plus</button>`:''}</div>`;
-    $('go-duel').onclick=()=>show('duel');const m=$('sw-more');if(m)m.onclick=()=>{S.more++;save();renderDeck();renderTabs()};return}
+    deck.innerHTML=`<div class="done"><h2>Série terminée&nbsp;!</h2><p class="hint">${liked} maison${liked>1?'s':''} t'ont tapé dans l'œil. ${liked>1?'Elles passeront toutes en duel':'Elle passera en duel'} pour ton top ${TOP}.${left>0?` Il reste ${left} maison${left>1?'s':''} que tu n'as pas vue${left>1?'s':''}.`:''}</p><button class="cta" id="go-duel">Lancer les duels</button>${left>0?`<button class="ghost" id="sw-more">Swiper ${Math.min(MORE,left)} maisons de plus</button>`:''}</div>`;
+    $('go-duel').onclick=()=>show('duel');const m=$('sw-more');if(m)m.onclick=moreCards;return}
   deck.innerHTML=t.slice(0,2).reverse().map((r,i,a)=>`<article class="card${i<a.length-1?' under':''}">${cardHTML(BY[r],true)}</article>`).join('');
   bindDrag(deck.lastElementChild);
   const t0=BY[t[0]];if(t0&&t0.imgs)t0.imgs.slice(1).forEach(u=>{const im=new Image();im.src=u});
@@ -606,8 +615,10 @@ function vote(v){
 $('b-no').onclick=()=>vote(0);$('b-yes').onclick=()=>vote(1);$('b-love').onclick=()=>vote(2);
 $('b-undo').onclick=()=>{const r=S.hist.pop();if(r==null)return;delete S.s[r];recompute();save();renderDeck();renderTabs()};
 
-/* ---------- duels : tri par insertion sur le top 10 ---------- */
-function ownTop(){return Object.keys(S.s).map(Number).filter(r=>S.s[r]>0).sort((a,b)=>(S.s[b]-S.s[a])||((PRS[b]||0)-(PRS[a]||0))).slice(0,TOP)}
+/* ---------- duels : toutes les maisons aimées concourent pour les 10 places du top ----------
+   Tant que le top n'est pas plein, tri par insertion. Ensuite, chaque maison défie d'abord la dernière du top (gate) :
+   si elle perd, elle sort (S.el) ; si elle gagne, elle cherche sa place et la dernière du top cède la sienne. */
+function ownTop(){return Object.keys(S.s).map(Number).filter(r=>S.s[r]>0&&BY[r]).sort((a,b)=>(S.s[b]-S.s[a])||((PRS[b]||0)-(PRS[a]||0)))}
 let GTAG={},NAMES={};
 function othersTop(){const sc={},who={};for(const [id,v] of others){(v.rk||[]).slice(0,TOP).forEach((r,i)=>{sc[r]=(sc[r]||0)+(TOP-i);(who[r]=who[r]||[]).push([i,id])})}return {sc,who}}
 function guests(own){
@@ -619,32 +630,41 @@ function guests(own){
   return S.g;
 }
 function duelSet(){const own=ownTop();return own.concat(guests(own))}
+function trimTop(){while(S.rk.length>TOP)S.el.unshift(S.rk.pop())}
 function syncRank(){
-  const set=new Set(duelSet());S.rk=S.rk.filter(r=>set.has(r));
-  if(S.ins&&(!set.has(S.ins.x)||S.rk.includes(S.ins.x)))S.ins=null;
-  const queue=[...set].filter(r=>!S.rk.includes(r)).sort((a,b)=>((S.s[b]||0)-(S.s[a]||0))||((PRS[b]||0)-(PRS[a]||0)));
-  while(!S.ins&&queue.length){const x=queue.shift();if(!S.rk.length){S.rk.push(x);continue}S.ins={x,lo:0,hi:S.rk.length}}
+  const set=new Set(duelSet()),n0=S.rk.length;
+  S.rk=S.rk.filter(r=>set.has(r));trimTop();
+  S.el=S.el.filter((r,i,a)=>set.has(r)&&!S.rk.includes(r)&&a.indexOf(r)===i);
+  if(S.ins&&(S.rk.length!==n0||!set.has(S.ins.x)||S.rk.includes(S.ins.x)||S.el.includes(S.ins.x)))S.ins=null;
+  const queue=[...set].filter(r=>!S.rk.includes(r)&&!S.el.includes(r)&&!(S.ins&&S.ins.x===r)).sort((a,b)=>((S.s[b]||0)-(S.s[a]||0))||((PRS[b]||0)-(PRS[a]||0)));
+  while(!S.ins&&queue.length){const x=queue.shift();if(!S.rk.length){S.rk.push(x);continue}S.ins={x,lo:0,hi:S.rk.length};if(S.rk.length>=TOP)S.ins.gate=true}
   return queue.length+(S.ins?1:0);
 }
-function maxDuels(n){let m=0;for(let k=1;k<n;k++)m+=Math.ceil(Math.log2(k+1));return m}
+const insMid=s=>s.gate?S.rk.length-1:(s.lo+s.hi)>>1;
+const unseen=()=>H.filter(h=>!(h.ref in S.s)).length;
+/* ouvre une nouvelle série de swipes, sauf si la série en cours n'est pas finie */
+function moreCards(){if(!nextCards(1).length){const n=Object.keys(S.s).length;do S.more++;while(batch()<=n&&batch()<H.length);save()}show('swipe');renderTabs()}
 function renderDuel(){
   const box=$('duel-box');
   if(!ready){box.innerHTML='<p class="empty">Chargement…</p>';return}
-  const left=syncRank(),set=duelSet(),mx=maxDuels(set.length);
+  const left=syncRank(),set=duelSet(),liked=ownTop().length;
   $('du-prog').style.width=set.length<2?'0':(100*(set.length-left)/set.length)+'%';
   if(set.length<2){box.innerHTML='<p class="empty">Il faut au moins deux maisons aimées pour lancer un duel. Retourne swiper&nbsp;!</p>';return}
-  if(!S.ins){box.innerHTML=`<div class="done"><h2>Ton top ${set.length} est prêt</h2><p class="hint">${S.n} duels t'ont suffi.</p><button class="cta" id="go-mine">Voir mon classement</button></div>`;$('go-mine').onclick=()=>show('mine');return}
-  const {x,lo,hi}=S.ins,mid=(lo+hi)>>1,y=S.rk[mid];
-  $('du-hint').textContent=`Laquelle tu préfères ? On classe ton top ${set.length}${S.g.length?` (dont ${S.g.length} venue${S.g.length>1?'s':''} du top des copains)`:''} : ${mx} duels au maximum, ${S.n} faits.`;
+  if(!S.ins){const u=unseen();$('du-hint').textContent=`Tes ${liked} maisons aimées sont toutes passées en duel.`;
+    box.innerHTML=`<div class="done"><h2>Ton top ${S.rk.length} est prêt</h2><p class="hint">${S.n} duels t'ont suffi. Pas d'accord avec le résultat\u00a0? Tu peux le reclasser à la main.</p><button class="cta" id="go-mine">Voir et reclasser mon top</button>${u&&preDone()?`<button class="ghost" id="du-more">Swiper ${Math.min(MORE,u)} maison${u>1?'s':''} de plus (${u} jamais vue${u>1?'s':''})</button>`:''}</div>`;
+    $('go-mine').onclick=()=>show('mine');const m=$('du-more');if(m)m.onclick=moreCards;return}
+  const {x}=S.ins,y=S.rk[insMid(S.ins)];
+  $('du-hint').textContent=`Laquelle tu préfères ? ${S.ins.gate?`La n° ${x} tente d'entrer dans ton top ${TOP}`:`On cherche la place de la n° ${x}`}. ${left>1?`Encore ${left} maisons à passer`:'C\'est la dernière'} : toutes celles que tu as aimées y ont droit${S.g.length?`, plus ${S.g.length} du top des copains`:''}.`;
   const sw=hash(x+':'+y)%2;const L=sw?y:x,R=sw?x:y;
   box.innerHTML=`<div class="duel"><button class="opt" data-w="${L}">${cardHTML(BY[L],false)}</button><span class="vs">VS</span><button class="opt" data-w="${R}">${cardHTML(BY[R],false)}</button></div><div style="display:flex;justify-content:center;margin-top:12px"><button class="ghost" id="d-skip">Je n'arrive pas à choisir</button></div>`;
   box.querySelectorAll('.opt').forEach(b=>b.onclick=()=>duel(+b.dataset.w===x));
   $('d-skip').onclick=()=>duel(false);
 }
 function duel(xWins){
-  const s=S.ins,mid=(s.lo+s.hi)>>1;
-  if(xWins)s.hi=mid;else s.lo=mid+1;S.n++;
-  if(s.lo>=s.hi){S.rk.splice(s.lo,0,s.x);S.ins=null}
+  const s=S.ins,mid=insMid(s);S.n++;
+  if(s.gate){if(xWins){s.gate=false;s.lo=0;s.hi=mid}else{S.el.unshift(s.x);S.ins=null}}
+  else if(xWins)s.hi=mid;else s.lo=mid+1;
+  if(S.ins&&!s.gate&&s.lo>=s.hi){S.rk.splice(s.lo,0,s.x);S.ins=null;trimTop()}
   save();renderDuel();renderTabs();
 }
 
@@ -658,21 +678,48 @@ function personal(v){
   return o;
 }
 function renderMine(){
+  if(drag)return;
   syncRank();
   const sc=personal(S),top=S.rk.filter(r=>S.s[r]!==0),inTop=new Set(top);
   const rest=H.map(h=>h.ref).filter(r=>!inTop.has(r)).sort((a,b)=>sc[b]-sc[a]);
   const tag=r=>S.s[r]===0?'👎 bof, malus':S.s[r]>0?(S.s[r]===2?'⭐ coup de cœur':'❤️ aimée'):'pas encore vue';
-  const btn=r=>'<span class="chev" aria-hidden="true">›</span>';
-  $('mine-hint').textContent=S.ins?'Classement provisoire : termine tes duels pour le finaliser.':'Ton top vient de tes duels. La suite est classée selon ton profil : une maison notée bof reste dans la liste, mais avec un gros malus.';
-  $('mine').innerHTML=top.length?top.map((r,i)=>row(i+1,BY[r],btn(r),GTAG[r])).join(''):'<p class="empty">Pas encore de top : fais le pré-tri, swipe, puis les duels.</p>';
+  const grip=(r,i)=>`<button class="grip" type="button" data-grip="${r}" aria-label="Déplacer la n° ${r}, actuellement ${i+1}e. Flèches haut et bas pour la reclasser."><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M5 8h14M5 12h14M5 16h14"/></svg></button>`;
+  const add=r=>`<button class="mini add" type="button" data-add="${r}" aria-label="Ajouter la n° ${r} à mon top">+ Top</button>`;
+  $('mine-hint').textContent=(S.ins?'Classement provisoire : il te reste des duels. ':'')+(top.length?`Pour reclasser, fais glisser une maison par sa poignée ≡. « + Top » fait entrer une maison de la liste du bas${top.length>=TOP?' à la place de la dernière':''}.`:'');
+  $('mine').innerHTML=top.length?top.map((r,i)=>row(i+1,BY[r],grip(r,i),GTAG[r])).join(''):'<p class="empty">Pas encore de top : fais le pré-tri, swipe, puis les duels.</p>';
   $('more-h').hidden=false;$('more-h').textContent='La suite de ton classement';
-  $('more').innerHTML=rest.map((r,i)=>row(top.length+i+1,BY[r],btn(r),tag(r))).join('');
+  $('more').innerHTML=rest.map((r,i)=>row(top.length+i+1,BY[r],add(r),tag(r))).join('');
   $('out-h').hidden=true;$('out').innerHTML='';
 }
-document.addEventListener('click',e=>{const b=e.target.closest('[data-flip]');if(b){const r=+b.dataset.flip;S.s[r]=S.s[r]>0?0:1;recompute();save();renderMine();renderTabs();return}
+/* ---------- reclassement à la main ---------- */
+let drag=null;
+function moveTop(r,to){const i=S.rk.indexOf(r);if(i<0)return;to=Math.max(0,Math.min(S.rk.length-1,to));if(to===i)return;
+  S.rk.splice(i,1);S.rk.splice(to,0,r);S.ins=null;save();renderTabs()}
+function addTop(r){S.s[r]=S.s[r]>0?S.s[r]:1;S.el=S.el.filter(x=>x!==r);S.ins=null;
+  while(S.rk.length>=TOP)S.el.unshift(S.rk.pop());S.rk.push(r);recompute();save();renderTabs();
+  const li=document.querySelector(`#mine [data-open="${r}"]`);if(li){li.scrollIntoView({block:'center'});li.classList.add('flash')}}
+(()=>{const ol=$('mine'),view=$('v-mine');
+  const place=()=>{const d=drag,dy=d.y-d.y0+view.scrollTop-d.s0,mid=d.tops[d.i]+d.h[d.i]/2+dy;d.li.style.transform=`translateY(${dy}px)`;
+    let to=0;d.lis.forEach((l,k)=>{if(k!==d.i&&d.tops[k]+d.h[k]/2<mid)to++});d.to=to;
+    d.lis.forEach((l,k)=>{if(k===d.i)return;const sh=k>d.i&&k<=to?-d.h[d.i]:k<d.i&&k>=to?d.h[d.i]:0;l.style.transform=sh?`translateY(${sh}px)`:'';l.querySelector('.pos').textContent=k+1+(sh<0?-1:sh>0?1:0)});
+    d.li.querySelector('.pos').textContent=to+1};
+  const loop=()=>{if(!drag)return;const b=view.getBoundingClientRect(),z=64,y=drag.y,v=y<b.top+z?-(b.top+z-y)/6:y>b.bottom-z?(y-b.bottom+z)/6:0;
+    if(v&&(v<0||ol.getBoundingClientRect().bottom>b.bottom-20)){view.scrollTop+=Math.max(-12,Math.min(12,v));place()}drag.raf=requestAnimationFrame(loop)};
+  const stop=ok=>{const d=drag;if(!d)return;cancelAnimationFrame(d.raf);drag=null;ol.classList.remove('dragging');if(ok&&d.to!==d.i)moveTop(d.r,d.to);else renderMine()};
+  ol.addEventListener('pointerdown',e=>{const g=e.target.closest('[data-grip]');if(!g||drag||e.button)return;e.preventDefault();
+    const li=g.closest('li'),lis=[...ol.children],i=lis.indexOf(li);g.setPointerCapture(e.pointerId);
+    drag={r:+g.dataset.grip,li,lis,i,to:i,y:e.clientY,y0:e.clientY,s0:view.scrollTop,tops:lis.map(l=>l.offsetTop),h:lis.map(l=>l.offsetHeight)};
+    ol.classList.add('dragging');li.classList.add('drag');lis.forEach(l=>l!==li&&l.classList.add('slide'));drag.raf=requestAnimationFrame(loop)});
+  ol.addEventListener('pointermove',e=>{if(drag){drag.y=e.clientY;place()}});
+  ol.addEventListener('pointerup',()=>stop(true));ol.addEventListener('pointercancel',()=>stop(false));
+  ol.addEventListener('keydown',e=>{const g=e.target.closest('[data-grip]');if(!g||(e.key!=='ArrowUp'&&e.key!=='ArrowDown'))return;e.preventDefault();
+    const r=+g.dataset.grip;moveTop(r,S.rk.indexOf(r)+(e.key==='ArrowUp'?-1:1));const n=ol.querySelector(`[data-grip="${r}"]`);if(n)n.focus()});
+})();
+document.addEventListener('click',e=>{if(e.target.closest('[data-grip]'))return;const ad=e.target.closest('[data-add]');if(ad){addTop(+ad.dataset.add);return}
+  const b=e.target.closest('[data-flip]');if(b){const r=+b.dataset.flip;S.s[r]=S.s[r]>0?0:1;recompute();save();renderMine();renderTabs();return}
   const o=e.target.closest('[data-open]');if(o){openSheet(+o.dataset.open);return}
   if(e.target.closest('[data-close]'))closeSheet();
-  const a=e.target.closest('[data-set]');if(a){const r=+a.dataset.r,v=+a.dataset.set;if(S.s[r]===v)delete S.s[r];else S.s[r]=v;recompute();save();renderTabs();openSheet(r);if(cur==='mine')renderMine();if(cur==='group')renderGroup()}});
+  const a=e.target.closest('[data-set]');if(a){const r=+a.dataset.r,v=+a.dataset.set;if(S.s[r]===v)delete S.s[r];else S.s[r]=v;S.el=S.el.filter(x=>x!==r);recompute();save();renderTabs();openSheet(r);if(cur==='mine')renderMine();if(cur==='group')renderGroup()}});
 let lastFocus=null;
 function openSheet(r){
   const h=BY[r];if(!h)return;const v=S.s[r],L=PRS[r];
@@ -735,7 +782,7 @@ async function renderHome(){
   const step=(ok,cur,t,s,v)=>`<li class="${ok?'ok':cur?'cur':''}" data-go="${v}"><span class="dot">${ok?'✓':''}</span><span><b>${t}</b><small>${s}</small></span></li>`;
   $('h-steps').innerHTML=step(preDone(),!preDone(),'Pré-tri',preDone()?(S.skip?'passé':'fait'):`${a} / ${NQ} questions`,'pre')
     +step(preDone()&&!nextCards(1).length,preDone()&&!!nextCards(1).length,'Swipe',`${Math.min(sw,tot)} / ${tot} maisons`,'swipe')
-    +step(dn,ds>=2&&!dn&&preDone()&&!nextCards(1).length,'Duels',ds<2?'après le swipe':dn?`top ${ds} classé en ${S.n} duels`:`${S.n} duels faits`,'duel');
+    +step(dn,ds>=2&&!dn&&preDone()&&!nextCards(1).length,'Duels',ds<2?'après le swipe':dn?`top ${S.rk.length} classé en ${S.n} duels`:`${S.n} duels faits`,'duel');
   $('h-steps').querySelectorAll('[data-go]').forEach(l=>l.onclick=()=>show(l.dataset.go));
   let swipes=0,duels=0,loves=0;const liked=new Set();
   for(const [,v] of voters){const s=v.s||{};for(const r in s){swipes++;if(s[r]>0)liked.add(r);if(s[r]===2)loves++}duels+=v.n||0}
@@ -772,7 +819,7 @@ function show(v){cur=v;document.querySelectorAll('.tabs button').forEach(b=>b.se
   ['home','pre','swipe','duel','mine','group'].forEach(x=>$('v-'+x).hidden=x!==v);
   ({home:renderHome,pre:renderPre,swipe:renderDeck,duel:renderDuel,mine:renderMine,group:renderGroup})[v]()}
 document.querySelector('.tabs').addEventListener('click',e=>{const b=e.target.closest('button');if(b)show(b.dataset.v)});
-addEventListener('keydown',e=>{if(!$('sheet').hidden){if(e.key==='Escape')closeSheet();return}if((e.key==='Enter'||e.key===' ')&&e.target.closest('[data-open]')){e.preventDefault();openSheet(+e.target.closest('[data-open]').dataset.open);return}if(e.target.closest('input,select,textarea'))return;
+addEventListener('keydown',e=>{if(!$('sheet').hidden){if(e.key==='Escape')closeSheet();return}if((e.key==='Enter'||e.key===' ')&&e.target.closest('[data-open]')&&!e.target.closest('button')){e.preventDefault();openSheet(+e.target.closest('[data-open]').dataset.open);return}if(e.target.closest('input,select,textarea'))return;
   if(cur==='swipe'){if(e.key==='ArrowRight')vote(1);else if(e.key==='ArrowLeft')vote(0);else if(e.key==='ArrowUp'){e.preventDefault();vote(2)}}
   else if(cur==='pre'){const b=document.querySelectorAll('#pre-box .pick');if(b.length&&e.key==='ArrowLeft')b[0].click();if(b.length&&e.key==='ArrowRight')b[1].click()}
   else if(cur==='duel'){const b=document.querySelectorAll('#duel-box .opt');if(b.length&&e.key==='ArrowLeft')b[0].click();if(b.length&&e.key==='ArrowRight')b[1].click()}});
@@ -781,7 +828,7 @@ addEventListener('keydown',e=>{if(!$('sheet').hidden){if(e.key==='Escape')closeS
 function load(d){
   if(d&&d.dv!==2)d=null;
   if(d){S.s={...(d.s||{})};
-    if(d.v>=2){S.dep=typeof d.dep==='string'?d.dep:'';S.tr=d.tr==='car'||d.tr==='train'?d.tr:'';S.pskip=!!d.pskip;S.r={...(d.r||{})};S.y={...(d.y||{})};S.q={...(d.q||{})};S.rk=[...(d.rk||[])];S.ins=d.ins?{...d.ins}:null;S.n=d.n||0;S.more=d.more||0;S.skip=!!d.skip;S.g=[...(d.g||[])]}}
+    if(d.v>=2){S.dep=typeof d.dep==='string'?d.dep:'';S.tr=d.tr==='car'||d.tr==='train'?d.tr:'';S.pskip=!!d.pskip;S.r={...(d.r||{})};S.y={...(d.y||{})};S.q={...(d.q||{})};S.rk=[...(d.rk||[])];S.el=[...(d.el||[])];S.ins=d.ins?{...d.ins}:null;S.n=d.n||0;S.more=d.more||0;S.skip=!!d.skip;S.g=[...(d.g||[])]}}
   S.hist=[];ready=true;recompute();
   show('home');renderTabs();
 }
